@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from fastapi import FastAPI, Path, Query, Body
+from fastapi import FastAPI, Path, Query, Header, Request, Response
 from pydantic import BaseModel, Field
 from typing import Annotated
 
@@ -8,63 +6,70 @@ app = FastAPI()
 
 
 @app.get("/")
-async def main() -> dict:
+def main():
     return {"message": "Hello World"}
 
 
-# path params
-@app.get("/greet/{name}")
-async def greet_name(name: str = Path(max_length=12, min_length=2)) -> dict:
-    return {"message": f"Hello {name}"}
+# paths or path parameters
+@app.get("/greet/{username}")
+def greet_user(username: str = Path(max_length=5)):
+    return {"message": f"Hello {username}"}
 
 
 @app.get("/products/{product_id}")
-async def product_detail(product_id: int = Path(ge=1, le=1_000_000)) -> dict:
-    return {"product_id": product_id}
+def product_detail(product_id: int = Path(gt=1, lt=1_000_000)):
+    return {"product_id": f"{product_id}"}
 
 
 # query params
-names = ["Phil", "JOnathan", "Joel", "Jackie"]
-
-
-@app.get("/names")
-async def list_names(name: str = Query(default="", max_length=12)) -> dict:
-    res = {"names": [n for n in names if n == name]} if name else {"names": names}
-
-    return res
-
-
-# product filters query param group
+# http://ebay.com/items?max_price=100&min_price=20&category=cars
 
 
 class ProductFilters(BaseModel):
+    max_price: int = Field(default=1000, le=1000)
+    min_price: int = Field(default=0, gt=0)
+    category: str = Field(default="", max_length=12)
     name: str = Field(default="", max_length=12)
-    max_price: int = Field(default=1_000_000, le=1_000_000)
-    min_price: int = Field(default=1, ge=1)
-    category: str = Field(default="")
 
 
 @app.get("/products")
-async def product_list(product_filters: Annotated[ProductFilters, Query()]) -> dict:
+def list_products(product_filters: Annotated[ProductFilters, Query()]):
     return {
         "filters": {
-            "name": product_filters.name,
             "max_price": product_filters.max_price,
             "min_price": product_filters.min_price,
             "category": product_filters.category,
         }
     }
 
-# sending data via the request body
-class ProductCreateModel(BaseModel):
-    name: str
-    market_price: int
-    cost_price: int | None = None
-    created_at: datetime = Field(default_factory=datetime.now)
+
+# request body
+
+
+class ProductCreate(BaseModel):
+    name: str = Field(max_length=25)
+    market_price: int = Field(lt=1_000_000)
+    category: str = Field(default="")
+    description: str = Field(default="")
 
 
 @app.post("/products")
-async def create_product(
-    product_data: ProductCreateModel, extra_data: str = Body(max_length=12)
-) -> dict:
-    return {"product": product_data.model_dump(), "extra_data": extra_data}
+def create_product(product_data: ProductCreate):
+    return {
+        "name": product_data.name,
+        "market_price": product_data.market_price,
+        "category": product_data.category,
+        "description": product_data.description,
+    }
+
+
+# request headers and response headers
+
+
+@app.get("/headers")
+def get_headers(request: Request, response: Response) -> dict:
+    response.headers['X-MY-CUSTOM-HEADER'] = "MY-VALUE"
+    return {
+        "request_headers": dict(request.headers),
+        "response_headers": dict(response.headers),
+    }
